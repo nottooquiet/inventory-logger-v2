@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Inventory Logger</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icons/icon-192.png">
+  <meta name="theme-color" content="#0d1210">
+  <style>
+    :root {
+      --bg: #0d1210;
+      --panel: #161d1a;
+      --line: #2a3530;
+      --amber: #e8a33d;
+      --amber-dim: #6b5226;
+      --text: #d8ddd9;
+      --text-dim: #7c8884;
+      --ok: #5fb88a;
+      --err: #d96459;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0; height: 100%; background: var(--bg); color: var(--text);
+      font-family: 'SF Mono', 'Roboto Mono', ui-monospace, Menlo, monospace;
+    }
+    body {
+      display: flex; flex-direction: column;
+      min-height: 100vh; padding: 20px;
+    }
+    .header {
+      display: flex; justify-content: space-between; align-items: flex-start;
+      border-bottom: 1px solid var(--line); padding-bottom: 12px; margin-bottom: 20px;
+    }
+    .header .label { font-size: 11px; letter-spacing: 0.12em; color: var(--text-dim); text-transform: uppercase; }
+    .header .connection { font-size: 10px; color: var(--text-dim); margin-top: 3px; }
+    .header .connection.custom { color: var(--amber); }
+    .header-right { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+    .header .count { font-size: 11px; color: var(--amber); }
+    .icon-btn {
+      background: transparent; border: 1px solid var(--line); color: var(--text-dim);
+      width: 26px; height: 26px; border-radius: 6px; font-size: 13px; line-height: 1;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .icon-btn:active { border-color: var(--amber); color: var(--amber); }
+
+    .log { flex: 1; overflow-y: auto; margin-bottom: 16px; }
+    .log-empty {
+      color: var(--text-dim); font-size: 13px; padding: 40px 0; text-align: center;
+      border: 1px dashed var(--line); border-radius: 4px;
+    }
+    .entry {
+      display: flex; gap: 10px; align-items: center;
+      padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 13px;
+      animation: fadeIn 0.25s ease;
+    }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+    .entry .tag {
+      font-size: 10px; padding: 2px 6px; border-radius: 3px;
+      background: var(--amber-dim); color: var(--amber); letter-spacing: 0.06em;
+      flex-shrink: 0;
+    }
+    .entry .nm { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .entry .st { font-size: 11px; color: var(--text-dim); flex-shrink: 0; }
+    .entry .st.ok { color: var(--ok); }
+    .entry .st.err { color: var(--err); }
+
+    .dock { display: flex; justify-content: center; padding-top: 8px; }
+    #plusBtn {
+      width: 64px; height: 64px; border-radius: 50%;
+      background: var(--amber); color: #1a1206; border: none;
+      font-size: 30px; line-height: 64px; text-align: center;
+      box-shadow: 0 0 0 1px var(--amber-dim), 0 6px 18px rgba(0,0,0,0.4);
+    }
+    #plusBtn:active { transform: scale(0.94); }
+
+    .sheet {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.6);
+      display: none; align-items: flex-end; justify-content: center;
+    }
+    .sheet.show { display: flex; }
+    .sheet-panel {
+      background: var(--panel); width: 100%; max-width: 480px;
+      border-top: 1px solid var(--line); border-radius: 14px 14px 0 0;
+      padding: 18px 18px 28px; animation: slideUp 0.2s ease;
+    }
+    @keyframes slideUp { from { transform: translateY(20px); } to { transform: translateY(0); } }
+    .sheet-panel img { width: 100%; max-height: 180px; object-fit: cover; border-radius: 6px; margin-bottom: 14px; border: 1px solid var(--line); }
+    .sheet-panel h3 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.1em; color: var(--text-dim); margin: 0 0 14px; font-weight: 400; }
+    .sheet-panel label { font-size: 11px; color: var(--text-dim); text-transform: uppercase; letter-spacing: 0.1em; }
+    .sheet-panel input {
+      width: 100%; margin: 8px 0 16px; padding: 12px; font-size: 15px;
+      background: var(--bg); border: 1px solid var(--line); border-radius: 6px;
+      color: var(--text); font-family: inherit;
+    }
+    .sheet-panel input:focus { outline: none; border-color: var(--amber); }
+    .hint { font-size: 11px; color: var(--text-dim); margin: -10px 0 16px; line-height: 1.4; }
+    .test-status { font-size: 12px; margin: -4px 0 14px; min-height: 14px; }
+    .test-status.ok { color: var(--ok); }
+    .test-status.err { color: var(--err); }
+    .row { display: flex; gap: 8px; }
+    .row button {
+      flex: 1; padding: 13px; border-radius: 6px; border: none;
+      font-family: inherit; font-size: 12px; letter-spacing: 0.03em;
+    }
+    .btn-cancel { background: transparent; color: var(--text-dim); border: 1px solid var(--line) !important; }
+    .btn-save { background: var(--amber); color: #1a1206; font-weight: 600; }
+    .btn-save:disabled { opacity: 0.5; }
+
+    .offline-banner {
+      display: none; background: var(--err); color: #1a0a08; font-size: 11px;
+      padding: 6px 10px; border-radius: 4px; margin-bottom: 12px; text-align: center;
+    }
+    body.offline .offline-banner { display: block; }
+  </style>
+</head>
+<body>
+
+  <div class="header">
+    <div>
+      <span class="label">Inventory Logger</span>
+      <div class="connection" id="connectionLine">Using default sheet</div>
+    </div>
+    <div class="header-right">
+      <button id="settingsBtn" class="icon-btn" aria-label="Settings">⚙</button>
+      <span class="count" id="sessionCount">0 logged this session</span>
+    </div>
+  </div>
+
+  <div class="offline-banner">No connection — uploads will fail until you're back online</div>
+
+  <div class="log" id="log">
+    <div class="log-empty" id="logEmpty">No items logged yet. Tap + to scan an item.</div>
+  </div>
+
+  <div class="dock">
+    <button id="plusBtn">+</button>
+  </div>
+
+  <input type="file" id="cameraInput" accept="image/*" capture="environment" style="display:none">
+
+  <div class="sheet" id="captureSheet">
+    <div class="sheet-panel">
+      <img id="preview" alt="captured item">
+      <label for="itemNameInput">Item name</label>
+      <input id="itemNameInput" placeholder="e.g. elec. moteur 12pc" autocomplete="off">
+      <div class="row">
+        <button class="btn-cancel" id="cancelBtn">Cancel</button>
+        <button class="btn-save" id="saveBtn">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="sheet" id="settingsSheet">
+    <div class="sheet-panel">
+      <h3>Connect Google Sheet</h3>
+      <label for="sheetIdInput">Google Sheet</label>
+      <input id="sheetIdInput" placeholder="Paste Sheet URL or ID" autocomplete="off">
+      <label for="folderIdInput">Drive folder (optional)</label>
+      <input id="folderIdInput" placeholder="Paste folder URL or ID" autocomplete="off">
+      <div class="hint">Leave either blank to use the backend's default. The sheet/folder must already be shared with edit access to whichever Google account the Apps Script backend runs under.</div>
+      <div class="test-status" id="testStatus"></div>
+      <div class="row">
+        <button class="btn-cancel" id="settingsCancelBtn">Cancel</button>
+        <button class="btn-cancel" id="testBtn">Test</button>
+        <button class="btn-save" id="settingsSaveBtn">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ── Configuration ──────────────────────────────────────────────
+    // Paste your Apps Script Web App URL here after deploying Code.gs
+    // (Deploy > New deployment > Web app). It looks like:
+    // https://script.google.com/macros/s/AKfycb.../exec
+    const SCRIPT_URL = 'PASTE_YOUR_APPS_SCRIPT_WEB_APP_URL_HERE';
+    // ───────────────────────────────────────────────────────────────
+
+    const SHEET_ID_KEY = 'inv_sheetId';
+    const FOLDER_ID_KEY = 'inv_folderId';
+
+    let pendingBase64 = null;
+    let sessionCount = 0;
+
+    const plusBtn = document.getElementById('plusBtn');
+    const cameraInput = document.getElementById('cameraInput');
+    const captureSheet = document.getElementById('captureSheet');
+    const preview = document.getElementById('preview');
+    const itemNameInput = document.getElementById('itemNameInput');
+    const saveBtn = document.getElementById('saveBtn');
+    const cancelBtn = document.getElementById('cancelBtn');
+    const log = document.getElementById('log');
+    const logEmpty = document.getElementById('logEmpty');
+    const sessionCountEl = document.getElementById('sessionCount');
+    const connectionLine = document.getElementById('connectionLine');
+
+    const settingsBtn = document.getElementById('settingsBtn');
+    const settingsSheet = document.getElementById('settingsSheet');
+    const sheetIdInput = document.getElementById('sheetIdInput');
+    const folderIdInput = document.getElementById('folderIdInput');
+    const testStatus = document.getElementById('testStatus');
+    const settingsCancelBtn = document.getElementById('settingsCancelBtn');
+    const settingsSaveBtn = document.getElementById('settingsSaveBtn');
+    const testBtn = document.getElementById('testBtn');
+
+    // ── Camera capture flow ───────────────────────────────────────
+    plusBtn.onclick = () => cameraInput.click();
+
+    cameraInput.onchange = (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        pendingBase64 = reader.result;
+        preview.src = pendingBase64;
+        itemNameInput.value = '';
+        captureSheet.classList.add('show');
+        setTimeout(() => itemNameInput.focus(), 100);
+      };
+      reader.readAsDataURL(file);
+    };
+
+    cancelBtn.onclick = () => {
+      captureSheet.classList.remove('show');
+      pendingBase64 = null;
+      cameraInput.value = '';
+    };
+
+    saveBtn.onclick = () => {
+      const itemName = itemNameInput.value.trim();
+      if (!itemName || !pendingBase64) return;
+
+      const entryEl = addLogEntry(itemName, 'uploading...');
+      submitToBackend(itemName, pendingBase64, entryEl);
+
+      captureSheet.classList.remove('show');
+      pendingBase64 = null;
+      cameraInput.value = '';
+    };
+
+    function submitToBackend(itemName, base64Image, entryEl) {
+      const formData = new FormData();
+      formData.append('itemName', itemName);
+      formData.append('image', base64Image);
+
+      const sheetId = localStorage.getItem(SHEET_ID_KEY);
+      const folderId = localStorage.getItem(FOLDER_ID_KEY);
+      if (sheetId) formData.append('sheetId', sheetId);
+      if (folderId) formData.append('folderId', folderId);
+
+      // Sent as multipart/form-data (FormData's default), which is a CORS
+      // "simple request" — avoids the preflight OPTIONS call Apps Script
+      // web apps don't handle, so no extra CORS config needed.
+      fetch(SCRIPT_URL, { method: 'POST', body: formData })
+        .then((res) => res.json())
+        .then((result) => onSaveSuccess(result, entryEl))
+        .catch((err) => onSaveError(err, entryEl));
+    }
+
+    function addLogEntry(name, statusText) {
+      logEmpty.style.display = 'none';
+      const el = document.createElement('div');
+      el.className = 'entry';
+      el.innerHTML = `<span class="tag">...</span><span class="nm">${escapeHtml(name)}</span><span class="st">${statusText}</span>`;
+      log.prepend(el);
+      return el;
+    }
+
+    function onSaveSuccess(result, el) {
+      if (result.success) {
+        el.querySelector('.tag').textContent = result.tab;
+        el.querySelector('.st').textContent = 'saved';
+        el.querySelector('.st').classList.add('ok');
+        sessionCount++;
+        sessionCountEl.textContent = sessionCount + ' logged this session';
+      } else {
+        el.querySelector('.st').textContent = result.error || 'failed';
+        el.querySelector('.st').classList.add('err');
+      }
+    }
+
+    function onSaveError(err, el) {
+      el.querySelector('.st').textContent = 'failed — check connection';
+      el.querySelector('.st').classList.add('err');
+      console.error(err);
+    }
+
+    function escapeHtml(str) {
+      const div = document.createElement('div');
+      div.textContent = str;
+      return div.innerHTML;
+    }
+
+    // ── Settings: connect a Google Sheet / Drive folder ─────────────
+    settingsBtn.onclick = () => {
+      sheetIdInput.value = localStorage.getItem(SHEET_ID_KEY) || '';
+      folderIdInput.value = localStorage.getItem(FOLDER_ID_KEY) || '';
+      testStatus.textContent = '';
+      testStatus.className = 'test-status';
+      settingsSheet.classList.add('show');
+    };
+
+    settingsCancelBtn.onclick = () => settingsSheet.classList.remove('show');
+
+    function extractId(raw, type) {
+      if (!raw) return '';
+      const trimmed = raw.trim();
+      const pattern = type === 'sheet' ? /\/d\/([a-zA-Z0-9-_]+)/ : /\/folders\/([a-zA-Z0-9-_]+)/;
+      const match = trimmed.match(pattern);
+      return match ? match[1] : trimmed; // fall back to assuming a bare ID was pasted
+    }
+
+    testBtn.onclick = () => {
+      const sheetId = extractId(sheetIdInput.value, 'sheet');
+      const folderId = extractId(folderIdInput.value, 'folder');
+
+      testStatus.textContent = 'Testing...';
+      testStatus.className = 'test-status';
+
+      const fd = new FormData();
+      fd.append('action', 'testConnection');
+      if (sheetId) fd.append('sheetId', sheetId);
+      if (folderId) fd.append('folderId', folderId);
+
+      fetch(SCRIPT_URL, { method: 'POST', body: fd })
+        .then((res) => res.json())
+        .then((result) => {
+          if (result.success) {
+            testStatus.textContent = `Connected — "${result.sheetName}"`;
+            testStatus.classList.add('ok');
+          } else {
+            testStatus.textContent = result.error || 'Connection failed';
+            testStatus.classList.add('err');
+          }
+        })
+        .catch(() => {
+          testStatus.textContent = 'Connection failed — check the network';
+          testStatus.classList.add('err');
+        });
+    };
+
+    settingsSaveBtn.onclick = () => {
+      const sheetId = extractId(sheetIdInput.value, 'sheet');
+      const folderId = extractId(folderIdInput.value, 'folder');
+
+      if (sheetId) localStorage.setItem(SHEET_ID_KEY, sheetId);
+      else localStorage.removeItem(SHEET_ID_KEY);
+
+      if (folderId) localStorage.setItem(FOLDER_ID_KEY, folderId);
+      else localStorage.removeItem(FOLDER_ID_KEY);
+
+      updateConnectionLine();
+      settingsSheet.classList.remove('show');
+    };
+
+    function updateConnectionLine() {
+      const hasSheet = !!localStorage.getItem(SHEET_ID_KEY);
+      connectionLine.textContent = hasSheet ? 'Custom sheet connected' : 'Using default sheet';
+      connectionLine.classList.toggle('custom', hasSheet);
+    }
+    updateConnectionLine();
+
+    // ── PWA install plumbing ──────────────────────────────────────
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./service-worker.js');
+      });
+    }
+
+    function updateOnlineStatus() {
+      document.body.classList.toggle('offline', !navigator.onLine);
+    }
+    window.addEventListener('online', updateOnlineStatus);
+    window.addEventListener('offline', updateOnlineStatus);
+    updateOnlineStatus();
+  </script>
+</body>
+</html>
